@@ -97,7 +97,7 @@ correct.
 
 ### Prerequisites
 
-- **Node.js** (v14 or higher) is required to run the tests.
+- **Node.js** (v20.19+, v22.12+, or v24+) is required to run the tests.
 
 ### Setup
 
