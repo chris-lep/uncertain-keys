@@ -137,8 +137,9 @@ class Synth {
                 }
                 speed = min + (Math.random() * (max - min));
             } else {
-                // Gaussian centered at dMean with stdDev dSpread
-                speed = dMean + (gaussianRandom() * dSpread);
+                // Gaussian centered at dMean with stdDev dSpread.
+                // Use the magnitude so negative samples cannot flip the chosen direction.
+                speed = Math.abs(dMean + (gaussianRandom() * dSpread));
             }
             
             // Apply drift
@@ -191,6 +192,11 @@ class Synth {
         osc.stop(now + 0.16);
 
         delete this.activeVoices[keyId];
+    }
+
+    // Last node before the speakers, i.e. the signal that is actually heard.
+    getOutputNode() {
+        return this.masterLimiter || this.masterGain;
     }
 
     getFrequencyBounds() {
@@ -271,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let octaveShift = 0;
     let recorderNode = null;
     let recorderSilentGain = null;
-    let recorderInputConnected = false;
+    let recorderSource = null;
     let isRecording = false;
     let recordedLength = 0;
     let recordedBuffers = [];
@@ -280,6 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let selectedMidiInput = null;
     let selectedMidiInputId = "";
     const midiActiveNotes = new Map();
+    const heldKeys = new Map(); // Physical key -> note index
 
     const recordStartBtn = document.getElementById('recordStart');
     const recordStopBtn = document.getElementById('recordStop');
@@ -405,8 +412,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
-        synth.masterGain.connect(recorderNode);
-        recorderInputConnected = true;
+        recorderSource = synth.getOutputNode();
+        recorderSource.connect(recorderNode);
         recorderNode.connect(recorderSilentGain);
         recorderSilentGain.connect(synth.audioCtx.destination);
 
@@ -419,9 +426,9 @@ document.addEventListener('DOMContentLoaded', () => {
         isRecording = false;
         setRecordingUI(false);
 
-        if (recorderInputConnected && synth.masterGain && recorderNode) {
-            synth.masterGain.disconnect(recorderNode);
-            recorderInputConnected = false;
+        if (recorderSource && recorderNode) {
+            recorderSource.disconnect(recorderNode);
+            recorderSource = null;
         }
         if (recorderNode) {
             recorderNode.disconnect();
@@ -485,6 +492,12 @@ document.addEventListener('DOMContentLoaded', () => {
     function stop(idx) {
         synth.stopNote(idx);
         setKeyActive(idx, false);
+    }
+
+    // Stops keyboard and on-screen notes; MIDI notes keep playing.
+    function stopAllHeldNotes() {
+        heldKeys.clear();
+        notes.forEach((n, idx) => stop(idx));
     }
 
     function updateMidiStatus(message) {
@@ -724,9 +737,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Physical key, so that releasing works even if Shift changed the character
+    function getPhysicalKey(e) {
+        return e.code || e.key.toLowerCase();
+    }
+
     // Keyboard Interaction
     window.addEventListener('keydown', (e) => {
-        if (e.repeat) return;
         const k = e.key.toLowerCase();
         
         // Octave shortcuts (Layout aware)
@@ -734,6 +751,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const downKey = currentLayout === 'DE' ? 'y' : 'z';
         // Up: 'x' on both
         const upKey = 'x';
+        const noteIdx = notes.findIndex(n => getKeyForLayout(n, currentLayout) === k);
+
+        // Keep a focused dropdown from changing its selection while playing
+        const isSynthKey = k === downKey || k === upKey || noteIdx !== -1;
+        if (isSynthKey && e.target instanceof HTMLSelectElement && !e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+        }
+        if (e.repeat) return;
 
         if (k === downKey) {
             octaveShift--;
@@ -747,21 +772,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Play Note
-        const noteIdx = notes.findIndex(n => getKeyForLayout(n, currentLayout) === k);
-        
         if (noteIdx !== -1) {
+            heldKeys.set(getPhysicalKey(e), noteIdx);
             play(notes[noteIdx].freq, noteIdx);
         }
     });
 
     window.addEventListener('keyup', (e) => {
-        const k = e.key.toLowerCase();
-        const noteIdx = notes.findIndex(n => getKeyForLayout(n, currentLayout) === k);
-        
-        if (noteIdx !== -1) {
-            stop(noteIdx);
-        }
+        const physicalKey = getPhysicalKey(e);
+        if (!heldKeys.has(physicalKey)) return;
+        stop(heldKeys.get(physicalKey));
+        heldKeys.delete(physicalKey);
     });
+
+    // Key releases are not reported while the window is unfocused
+    window.addEventListener('blur', stopAllHeldNotes);
 
     // Controls
     const varianceSlider = document.getElementById('variance');
@@ -879,6 +904,12 @@ document.addEventListener('DOMContentLoaded', () => {
         driftModeToggle.setAttribute('aria-checked', isUniform ? 'true' : 'false');
     }
 
+    function selectDriftMode(isUniform) {
+        if (driftModeToggle.checked === isUniform) return;
+        driftModeToggle.checked = isUniform;
+        driftModeToggle.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     if (driftModeToggle) {
         driftModeToggle.addEventListener('change', () => {
             const fromMode = driftModeToggle.checked ? 'gaussian' : 'uniform';
@@ -891,16 +922,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
         if (driftModeLabelGaussian) {
-            driftModeLabelGaussian.addEventListener('click', () => {
-                driftModeToggle.checked = false;
-                driftModeToggle.dispatchEvent(new Event('change', { bubbles: true }));
-            });
+            driftModeLabelGaussian.addEventListener('click', () => selectDriftMode(false));
         }
         if (driftModeLabelUniform) {
-            driftModeLabelUniform.addEventListener('click', () => {
-                driftModeToggle.checked = true;
-                driftModeToggle.dispatchEvent(new Event('change', { bubbles: true }));
-            });
+            driftModeLabelUniform.addEventListener('click', () => selectDriftMode(true));
         }
         updateDriftLabels();
     }
@@ -949,6 +974,7 @@ document.addEventListener('DOMContentLoaded', () => {
             currentLayout = e.target.value;
             updateKeyHints();
             // Stop all notes when switching layouts to prevent stuck keys
+            heldKeys.clear();
             Object.keys(synth.activeVoices).forEach(key => stop(key));
         });
     }

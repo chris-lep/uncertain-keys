@@ -123,6 +123,28 @@ describe('Recording Feature (WAV)', () => {
         expect(recordStop.disabled).toBe(false);
     });
 
+    test('recording captures the limited signal when a limiter is available', () => {
+        const createParam = () => ({ setValueAtTime: jest.fn() });
+        const limiter = {
+            threshold: createParam(),
+            knee: createParam(),
+            ratio: createParam(),
+            attack: createParam(),
+            release: createParam(),
+            connect: jest.fn(),
+            disconnect: jest.fn()
+        };
+        mockContext.createDynamicsCompressor = jest.fn(() => limiter);
+
+        document.getElementById('recordStart').click();
+        expect(limiter.connect).toHaveBeenCalledWith(lastRecorderNode);
+        expect(gainNodes[0].connect).not.toHaveBeenCalledWith(lastRecorderNode);
+
+        document.getElementById('recordStop').click();
+        expect(limiter.disconnect).toHaveBeenCalledWith(lastRecorderNode);
+        expect(limiter.disconnect).not.toHaveBeenCalledWith();
+    });
+
     test('stop recording disconnects and downloads wav', () => {
         const recordStart = document.getElementById('recordStart');
         const recordStop = document.getElementById('recordStop');

@@ -14,8 +14,8 @@ frequency, then optionally glides over time at a randomized rate and direction.
 - **Drift Speed**: A per-note rate in cents/second. When a note is held, its
   detune parameter ramps linearly to create continuous drift over long durations.
 - **Drift Distribution Switch** (visual toggle):
-  - **Gaussian**: Drift speed is drawn from a normal distribution with mean and
-    standard deviation set by the controls.
+  - **Gaussian**: Drift speed is the magnitude of a sample from a normal
+    distribution with mean and standard deviation set by the controls.
   - **Uniform**: Drift speed is drawn from a uniform distribution between a
     minimum and maximum.
 - **Play Modes**: Use on-screen keys or a computer keyboard (US and German

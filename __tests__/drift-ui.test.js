@@ -100,4 +100,28 @@ describe('Drift UI Behavior', () => {
         driftSpread.dispatchEvent(new Event('input', { bubbles: true }));
         expect(driftMean.value).toBe('10');
     });
+
+    test('clicking the label of the active drift mode keeps its settings', () => {
+        const driftMean = document.getElementById('driftMean');
+        const driftSpread = document.getElementById('driftSpread');
+
+        driftMean.value = '50';
+        driftMean.dispatchEvent(new Event('input', { bubbles: true }));
+        driftSpread.value = '20';
+        driftSpread.dispatchEvent(new Event('input', { bubbles: true }));
+
+        document.getElementById('driftModeLabelGaussian').click();
+
+        expect(document.getElementById('driftMode').checked).toBe(false);
+        expect(driftMean.value).toBe('50');
+        expect(driftSpread.value).toBe('20');
+    });
+
+    test('clicking the label of the other drift mode switches to it', () => {
+        document.getElementById('driftModeLabelUniform').click();
+        expect(document.getElementById('driftMode').checked).toBe(true);
+
+        document.getElementById('driftModeLabelGaussian').click();
+        expect(document.getElementById('driftMode').checked).toBe(false);
+    });
 });

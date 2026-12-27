@@ -400,6 +400,30 @@ describe('Uncertain Keys Logic', () => {
             Math.random = originalRandom;
         });
 
+        test('gaussian drift keeps the chosen direction for negative samples', () => {
+            synth.init();
+            const originalRandom = Math.random;
+            Math.random = jest.fn()
+                .mockReturnValueOnce(0.5)            // Direction -> up
+                .mockReturnValueOnce(Math.exp(-0.5)) // gaussianRandom u => radius 1
+                .mockReturnValueOnce(0.5);           // gaussianRandom v => cos(pi)=-1
+
+            synth.playNote(440, 0, {
+                variance: 0,
+                waveType: 'square',
+                cutoff: 1000,
+                octaveShift: 0,
+                driftDirection: 100, // Force UP
+                driftMode: 'gaussian',
+                driftMean: 0,
+                driftSpread: 10
+            });
+            Math.random = originalRandom;
+
+            const [targetDetune] = mockOscillator.detune.linearRampToValueAtTime.mock.calls[0];
+            expect(targetDetune).toBeCloseTo(10 * 86400, 3);
+        });
+
         test('uniform drift swaps min/max when provided out of order', () => {
             synth.init();
             const originalRandom = Math.random;
