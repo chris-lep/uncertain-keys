@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "jest",
-    "version": "node scripts/sync-version.cjs"
+    "version": "node scripts/sync-version.cjs && git add CITATION.cff index.html"
   },
   "jest": {
     "testEnvironment": "jsdom"

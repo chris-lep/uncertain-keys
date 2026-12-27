@@ -6,6 +6,6 @@ authors:
   - family-names: Lepenik
     given-names: Christopher
 version: 2.6.0
-date-released: 2026-01-27
+date-released: 2026-02-18
 license: GPL-3.0-only
 repository-code: https://github.com/chris-lep/uncertain-keys

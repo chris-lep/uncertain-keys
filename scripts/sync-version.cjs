@@ -6,33 +6,45 @@ const pkgPath = path.join(rootDir, "package.json");
 const citationPath = path.join(rootDir, "CITATION.cff");
 const indexPath = path.join(rootDir, "index.html");
 
-const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-const version = pkg.version;
+const CITATION_VERSION = /^version:[ \t]*(.*)$/m;
+const CITATION_DATE = /^date-released:.*$/m;
+const INDEX_VERSION = /(<strong>Version:<\/strong>\s*)([^<]+)/;
 
+function readWithPatterns(filePath, patterns) {
+  const content = fs.readFileSync(filePath, "utf8");
+  for (const pattern of patterns) {
+    if (!pattern.test(content)) {
+      throw new Error(`${path.basename(filePath)}: no match for ${pattern}`);
+    }
+  }
+  return content;
+}
+
+// Local date, to match the date of the release commit
+function today() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+const { version } = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 if (!version) {
   throw new Error("package.json version is missing");
 }
 
-if (!fs.existsSync(citationPath)) {
-  throw new Error("CITATION.cff not found");
-}
+// Read and check both files first, so a failure leaves neither half-updated
+const citation = readWithPatterns(citationPath, [CITATION_VERSION, CITATION_DATE]);
+const indexHtml = readWithPatterns(indexPath, [INDEX_VERSION]);
 
-const citation = fs.readFileSync(citationPath, "utf8");
-const nextCitation = citation.match(/^version:\s*/m)
-  ? citation.replace(/^version:\s*.*$/m, `version: ${version}`)
-  : `${citation.trimEnd()}\nversion: ${version}\n`;
-
-if (nextCitation !== citation) {
-  fs.writeFileSync(citationPath, nextCitation);
-}
-
-if (fs.existsSync(indexPath)) {
-  const indexHtml = fs.readFileSync(indexPath, "utf8");
-  const nextIndex = indexHtml.replace(
-    /(<strong>Version:<\/strong>\s*)([^<]+)/,
-    `$1${version}`
+// Keep the release date when the script is rerun for the same version
+if (citation.match(CITATION_VERSION)[1].trim() !== version) {
+  fs.writeFileSync(
+    citationPath,
+    citation
+      .replace(CITATION_VERSION, `version: ${version}`)
+      .replace(CITATION_DATE, `date-released: ${today()}`)
   );
-  if (nextIndex !== indexHtml) {
-    fs.writeFileSync(indexPath, nextIndex);
-  }
 }
+
+fs.writeFileSync(indexPath, indexHtml.replace(INDEX_VERSION, `$1${version}`));
